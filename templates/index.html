@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <title>موسوعة مصر</title>
+  <style>
+    body {
+      margin: 0;
+      font-family: Arial, sans-serif;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      background: linear-gradient(135deg, #b3e5fc, #ccffcc);
+    }
+
+    .header {
+      position: relative;
+      height: 90px;
+      flex: 0 0 90px;
+    }
+
+    .header img {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      height: 70px;
+      z-index: 1000;
+      display: block;
+    }
+
+    .chat-container {
+      flex: 1;
+      overflow-y: auto;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 15px;
+    }
+
+    .message {
+      max-width: 70%;
+      padding: 12px 18px;
+      border-radius: 15px;
+      line-height: 1.6;
+      font-size: 20px;
+      word-wrap: break-word;
+      overflow-wrap: break-word;
+      white-space: pre-wrap;
+      position: relative;
+    }
+
+    .sent {
+      align-self: flex-start;
+      background-color: #b3d9ff;
+    }
+
+    .received {
+      align-self: flex-end;
+      background-color: #ccffcc;
+    }
+
+    .time {
+      font-size: 12px;
+      color: gray;
+      margin-top: 5px;
+    }
+
+    .input-section {
+      padding: 10px;
+      background: transparent;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .input-bar {
+      display: flex;
+      align-items: center;
+      background: #fff;
+      border-radius: 30px;
+      padding: 5px 15px;
+      box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+    }
+
+    .input-bar textarea {
+      flex: 1;
+      padding: 10px;
+      border: none;
+      font-size: 16px;
+      background: transparent;
+      outline: none;
+      resize: none;
+      max-height: 150px;
+      overflow-y: auto;
+    }
+
+    .input-bar button {
+      background: #25d366;
+      color: white;
+      border: none;
+      width: 45px;
+      height: 45px;
+      border-radius: 50%;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.3s;
+    }
+
+    .input-bar button:hover {
+      background: #1da851;
+    }
+
+    .input-bar button svg {
+      width: 22px;
+      height: 22px;
+      fill: white;
+    }
+
+    .note {
+      font-size: 12px;
+      color: gray;
+      text-align: center;
+    }
+
+    .clear-btn {
+      margin: 10px auto;
+      background: #ff4d4d;
+      color: white;
+      border: none;
+      padding: 8px 16px;
+      border-radius: 20px;
+      cursor: pointer;
+      transition: background 0.3s;
+      display: block;
+    }
+
+    .clear-btn:hover {
+      background: #cc0000;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="header">
+    <img src="https://i.imgur.com/XlIh4Vx.png" alt="شعار مصر">
+  </div>
+
+  <div class="chat-container" id="chat"></div>
+
+  <div class="input-section">
+    <div class="input-bar">
+      <textarea id="messageInput" rows="1" placeholder="اكتب سؤالك..."></textarea>
+      <button id="sendBtn" type="button" aria-label="إرسال">
+        <svg viewBox="0 0 24 24">
+          <path d="M2 21l21-9L2 3v7l15 2-15 2v7z"/>
+        </svg>
+      </button>
+    </div>
+    <button class="clear-btn" id="clearChat">🗑 مسح المحادثة</button>
+    <div class="note">
+      لا يوجد معلومات خاطئة صادرة من هذا البرنامج لانه مبني على مصادر موثوقة من الدولة المصرية
+    </div>
+  </div>
+
+  <script>
+    function formatTime() {
+      const now = new Date();
+      return now.getHours().toString().padStart(2,'0') + ':' + now.getMinutes().toString().padStart(2,'0');
+    }
+
+    function loadMessages() {
+      const saved = localStorage.getItem("chatHistory");
+      if (saved) {
+        const messages = JSON.parse(saved);
+        messages.forEach(msg => {
+          addMessage(msg.text, msg.type, msg.time, false);
+        });
+      }
+    }
+
+    function saveMessage(text, type, time) {
+      let history = JSON.parse(localStorage.getItem("chatHistory") || "[]");
+      history.push({ text, type, time });
+      localStorage.setItem("chatHistory", JSON.stringify(history));
+    }
+
+    function addMessage(text, type, time = formatTime(), save = true) {
+      const chat = document.getElementById("chat");
+      const msgDiv = document.createElement("div");
+      msgDiv.className = "message " + type;
+      msgDiv.textContent = text;
+
+      const timeDiv = document.createElement("div");
+      timeDiv.className = "time";
+      timeDiv.textContent = time;
+      msgDiv.appendChild(timeDiv);
+
+      chat.appendChild(msgDiv);
+      chat.scrollTop = chat.scrollHeight;
+
+      if (save) saveMessage(text, type, time);
+    }
+
+    async function sendMessage() {
+      const input = document.getElementById("messageInput");
+      const text = input.value.trim();
+      if (text !== "") {
+        addMessage(text, "sent");
+        input.value = "";
+
+        const tempReply = document.createElement("div");
+        tempReply.className = "message received";
+        tempReply.textContent = "يكتب...";
+        document.getElementById("chat").appendChild(tempReply);
+
+        try {
+          const response = await fetch("/ask", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ question: text })
+          });
+          const data = await response.json();
+          tempReply.remove();
+          addMessage(data.answer, "received");
+        } catch (error) {
+          tempReply.remove();
+          addMessage("حصل خطأ، حاول تاني", "received");
+        }
+      }
+    }
+
+    function clearChat() {
+      if (!confirm("أكيد تمسح المحادثة؟")) return;
+      localStorage.removeItem("chatHistory");
+      document.getElementById("chat").innerHTML = "";
+    }
+
+    window.onload = loadMessages;
+
+    const input = document.getElementById("messageInput");
+    const sendBtn = document.getElementById("sendBtn");
+    sendBtn.addEventListener("click", sendMessage);
+    document.getElementById("clearChat").addEventListener("click", clearChat);
+
+    input.addEventListener("keydown", function(e) {
+      if (e.key === "Enter") {
+        if (e.shiftKey) return;
+        if (!/Mobi|Android/i.test(navigator.userAgent)) {
+          e.preventDefault();
+          sendMessage();
+        }
+      }
+    });
+  </script>
+
+</body>
+</html>
